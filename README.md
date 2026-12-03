@@ -1,10 +1,12 @@
-# Codex Composer Meter
+# Codex Token Bar
 
 **English** · [简体中文](README.zh-CN.md)
 
-A lightweight (~2.3 MB), standalone **C++20 / Win32 / Direct2D + DirectWrite** token & context meter for the **official OpenAI Codex Desktop app on Windows (x64)**. It supports **automatic Chinese / English UI switching** (following Codex's UI language or switching manually), requires no .NET runtime, and does not inject into the host process.
+See token usage and context usage right below the chat input in Codex for Windows. Hover to see token counts and cache hits for each turn.
 
-![Codex Composer Meter UI Preview](docs/images/preview-en.jpg)
+A standalone ~2.3 MB native Windows x64 tool (C++20 / Win32 / Direct2D + DirectWrite) with **automatic Chinese / English UI switching** — no .NET runtime, no host injection.
+
+![Codex Token Bar UI Preview](docs/images/preview-en.jpg)
 
 ---
 
@@ -28,8 +30,8 @@ A lightweight (~2.3 MB), standalone **C++20 / Win32 / Direct2D + DirectWrite** t
 
 ## Quick Start
 
-1. Download and extract the repository to the folder where you want to keep it permanently (the Startup shortcut created by `autostart.ps1` points to `native\CodexComposerMeter.exe` in its current path), then open PowerShell in the project root.
-2. **Auto-start at login with official Codex (recommended)**: Run `.\native\autostart.ps1` once to register the `--watch` sentinel at login (remove permanently anytime with `.\native\autostart.ps1 -Uninstall`).
+1. Download the latest zip from [Releases](https://github.com/Doplars/codex-token-bar/releases) (or clone this repo) and extract it to the folder where you want to keep it permanently (the Startup shortcut created by `autostart.ps1` points to `CodexComposerMeter.exe` in its current path).
+2. **Auto-start at login with official Codex (recommended)**: Open PowerShell in the extracted folder and run `.\autostart.ps1` (or `.\native\autostart.ps1` from the repo root) once to register the `--watch` sentinel at login (remove permanently anytime with `-Uninstall`).
 3. **Manual run**: Launch [`native/CodexComposerMeter.exe`](native/CodexComposerMeter.exe) directly (or pass `--attach` if Codex is already open).
 4. See [`native/使用说明.md`](native/使用说明.md) (Chinese) for detailed usage and diagnostic flags (`--probe`, `--inspect`).
 

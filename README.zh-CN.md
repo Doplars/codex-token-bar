@@ -1,10 +1,12 @@
-# Codex Composer Meter
+# Codex Token 用量条（Codex Token Bar）
 
 **简体中文** · [English](README.md)
 
-面向 **Windows x64 官方 OpenAI Codex 桌面端** 的轻量级（约 2.3 MB）独立原生用量条，基于 **C++20 / Win32 / Direct2D + DirectWrite** 编写。支持**中英文界面自动与手动切换**，不注入宿主进程，也不需要 .NET 运行时。
+在 Windows 版 Codex 的输入框下沿查看 Token 用量和上下文占比。鼠标悬停，即可查看每轮的输入、输出和缓存命中明细。
 
-![Codex Composer Meter 界面预览](docs/images/preview-zh.jpg)
+约 2.3 MB 独立原生工具（C++20 / Win32 / Direct2D + DirectWrite），支持**中英文界面自动与手动切换**，不注入宿主进程，也不需要 .NET 运行时。
+
+![Codex Token 用量条界面预览](docs/images/preview-zh.jpg)
 
 ---
 
@@ -28,8 +30,8 @@
 
 ## 快速使用
 
-1. 先下载并解压项目，把文件夹放到准备长期保留的位置（登录启动快捷方式指向当前目录中的 `native\CodexComposerMeter.exe`），在项目根目录打开 PowerShell。
-2. **随官方 Codex 登录自启（推荐）**：运行一次 `.\native\autostart.ps1` 即可注册登录时启动并拉起 `--watch` 监听器（如需永久停用，运行 `.\native\autostart.ps1 -Uninstall`）。
+1. 从 [Releases](https://github.com/Doplars/codex-token-bar/releases) 下载最新压缩包（或直接克隆本仓库），解压到准备长期保留的目录（登录启动快捷方式指向当前目录中的 `CodexComposerMeter.exe`）。
+2. **随官方 Codex 登录自启（推荐）**：在解压目录打开 PowerShell 运行一次 `.\autostart.ps1`（若在仓库根目录则运行 `.\native\autostart.ps1`）即可注册登录时启动并拉起 `--watch` 监听器；如需永久停用，加 `-Uninstall` 参数运行即可。
 3. **手动启动**：直接运行 [`native/CodexComposerMeter.exe`](native/CodexComposerMeter.exe)（已有 Codex 窗口时可加 `--attach`）。
 4. 详细操作与 `--probe` / `--inspect` 诊断参数见 [`native/使用说明.md`](native/使用说明.md)。
 

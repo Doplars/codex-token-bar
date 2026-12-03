@@ -22,6 +22,7 @@ struct Snapshot {
   RECT relBounds{}, relGap{};
   bool hasGap{};
   int hostTheme = -1;
+  int hostLang = -1;
   std::string active;
   Ledger ledger;
   uint64_t dataVersion{};
@@ -67,9 +68,16 @@ size_t desiredHostCount{};
 bool workerDirty = false;
 const BYTE kAlphas[]={255,230,204,179};
 const char *const kThemes[]={"codex","system","light","dark"};
-int themeMode=0;
-bool systemLight=false;
-struct Prefs { int alpha; bool hidden; int theme; };
+const char *const kLangs[]={"codex","system","zh","en"};
+int themeMode=0, langMode=0;
+bool systemLight=false, systemZh=true, zhUI=true;
+inline const wchar_t *T(const wchar_t *zh, const wchar_t *en) {
+  return zhUI ? zh : en;
+}
+bool querySystemZh() {
+  return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE;
+}
+struct Prefs { int alpha; bool hidden; int theme; int lang; };
 std::optional<Prefs> pendingPrefs;
 constexpr UINT prefsMessage = WM_APP + 3;
 Snapshot sharedSnapshot;
@@ -135,8 +143,8 @@ void formatSummary() {
   auto single = [](const wchar_t *s) {
     Segment g; g.runs = {{s, InkText2}}; segments.push_back(g);
   };
-  if (uiActive.empty()) single(L"等待识别会话");
-  else if (!l.seen) single(L"等待用量快照");
+  if (uiActive.empty()) single(T(L"等待识别会话", L"Waiting for session"));
+  else if (!l.seen) single(T(L"等待用量快照", L"Waiting for usage"));
   else {
     const Turn *t = l.turns.empty() ? nullptr : &l.turns.back();
     bool valid = t && t->known && t->counted;
@@ -144,7 +152,7 @@ void formatSummary() {
     ctxRatio = l.limit > 0 ? double(l.context) / l.limit : 0;
 
     Segment turn; turn.priority = 0; turn.liveDot = live;
-    turn.runs.push_back({live ? L"本轮 " : L"上轮 ", InkText2});
+    turn.runs.push_back({live ? T(L"本轮 ", L"Turn ") : T(L"上轮 ", L"Last "), InkText2});
     if (valid) {
       turn.runs.push_back({L"↑", InkText3});
       turn.runs.push_back({number(t->usage.in)});
@@ -153,7 +161,7 @@ void formatSummary() {
     } else turn.runs.push_back({L"—", InkText3});
 
     Segment session; session.priority = 2;
-    session.runs = {{L"会话 ", InkText2}, {number(l.cumulative.total)}};
+    session.runs = {{T(L"会话 ", L"Session "), InkText2}, {number(l.cumulative.total)}};
 
     Segment speed; speed.priority = 3;
     if (t && t->speed > 0) speed.runs.push_back({std::to_wstring(std::llround(t->speed))});
@@ -166,10 +174,10 @@ void formatSummary() {
       ctx.ctxBar = true;
       ctx.runs = {{percent(l.context, l.limit), alert ? InkLevel : InkText, alert},
                   {L" " + number(l.context) + L"/" + number(l.limit), InkText3}};
-    } else ctx.runs = {{L"上下文 ", InkText2}, {number(l.context)}};
+    } else ctx.runs = {{T(L"上下文 ", L"Context "), InkText2}, {number(l.context)}};
 
     Segment cache; cache.priority = 4;
-    cache.runs = {{L"缓存 ", InkText2},
+    cache.runs = {{T(L"缓存 ", L"Cache "), InkText2},
                   {valid ? percent(t->usage.cache, t->usage.in) : L"—"}};
 
     segments = {turn, session, speed, ctx, cache}; // display order
@@ -398,7 +406,7 @@ static void storePrefs(const Prefs &value) {
   std::ofstream file(temp, std::ios::binary | std::ios::trunc);
   if (!file) return;
   file << Json{{"alpha", value.alpha}, {"hidden", value.hidden},
-               {"theme", kThemes[value.theme]}};
+               {"theme", kThemes[value.theme]}, {"lang", kLangs[value.lang]}};
   file.close();
   if (!file || !MoveFileExW(temp.c_str(), prefs.c_str(),
                             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
@@ -407,7 +415,7 @@ static void storePrefs(const Prefs &value) {
 
 void workerLoop() {
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-  int loadedAlpha = 255, loadedTheme=0;
+  int loadedAlpha = 255, loadedTheme=0, loadedLang=0;
   bool loadedHidden = false;
   wchar_t local[MAX_PATH]{};
   if (SUCCEEDED(
@@ -421,12 +429,15 @@ void workerLoop() {
         for(int a:kAlphas) if(std::abs(a-stored)<std::abs(loadedAlpha-stored)) loadedAlpha=a;
         auto theme=j.value("theme",std::string("codex"));
         for(int i=0;i<4;++i) if(theme==kThemes[i]) loadedTheme=i;
+        auto lang=j.value("lang",std::string("codex"));
+        for(int i=0;i<4;++i) if(lang==kLangs[i]) loadedLang=i;
         loadedHidden = j.value("hidden", false);
       }
     } catch (const Json::exception &) {
     }
   }
-  PostMessageW(strip, prefsMessage, loadedAlpha, (loadedTheme<<1)|int(loadedHidden));
+  PostMessageW(strip, prefsMessage, loadedAlpha,
+               (loadedLang<<3)|(loadedTheme<<1)|int(loadedHidden));
   Geometry geo;
   Titles titles;
   Tail tail;
@@ -441,7 +452,7 @@ void workerLoop() {
   ULONGLONG lastValidTheme{};
   HWND sampledWindow{};
   ULONGLONG lastGapScan{}, lastThemeScan{};
-  int hostTheme = -1;
+  int hostTheme = -1, hostLang = -1;
   bool hasGap = false;
   uint64_t dataVersion = 0;
 
@@ -474,6 +485,7 @@ void workerLoop() {
           sharedSnapshot.hasGap = false;
           sharedSnapshot.relGap = {};
           sharedSnapshot.hostTheme = -1;
+          sharedSnapshot.hostLang = -1;
           changed = true;
         }
       }
@@ -502,12 +514,13 @@ void workerLoop() {
         rel.right = geo.bounds.right - client.left;
         rel.bottom = geo.bounds.bottom - client.top;
         bool switched = sampledWindow != target;
-        if (switched) { hostTheme = -1; lastValidTheme = 0; }
+        if (switched) { hostTheme = -1; hostLang = -1; lastValidTheme = 0; }
         if (!sameLayout || !EqualRect(&lastGoodRel, &rel) || now-lastGapScan >= 2000) {
           RECT gap{};
           hasGap = geo.toolbarGap(gap, dpi);
           if (hasGap) OffsetRect(&gap, -client.left, -client.top);
           relGap = gap;
+          if (geo.detectedLang >= 0) hostLang = geo.detectedLang;
           lastGapScan = now;
         }
         if (switched || now-lastThemeScan >= 1500) {
@@ -535,6 +548,7 @@ void workerLoop() {
       hasGap = false;
       relGap = {};
       hostTheme = -1;
+      hostLang = -1;
     }
     bool dataChanged = false;
     if (hasGeo) {
@@ -576,6 +590,7 @@ void workerLoop() {
           sharedSnapshot.hasGeometry != hasGeo ||
           sharedSnapshot.hasGap != hasGap || !EqualRect(&sharedSnapshot.relGap, &relGap) ||
           sharedSnapshot.hostTheme != hostTheme ||
+          sharedSnapshot.hostLang != hostLang ||
           (hasGeo && memcmp(&sharedSnapshot.relBounds, &rel, sizeof(RECT)) != 0);
       if (geoChanged) {
         sharedSnapshot.target = target;
@@ -584,6 +599,7 @@ void workerLoop() {
         sharedSnapshot.hasGap = hasGap;
         sharedSnapshot.relGap = relGap;
         sharedSnapshot.hostTheme = hostTheme;
+        sharedSnapshot.hostLang = hostLang;
         notify = true;
       }
       if (dataChanged) {
@@ -702,24 +718,34 @@ void refresh() {
   bool light = themeMode==0 && snap.hostTheme>=0 ? snap.hostTheme==1 :
                themeMode==2 || (themeMode!=3 && systemLight);
   if(light!=lightTheme){lightTheme=light; Lstrip.dirty=Lpanel.dirty=true;}
-  if (snap.dataVersion != uiDataVersion) {
-    bool sessionSwitched = (snap.active != uiActive);
-    uiActive = snap.active;
-    auto warningLevel = [](const Ledger &l) {
-      if (l.limit <= 0) return 0;
-      return l.context >= .9*l.limit ? 2 : int(l.context >= .8*l.limit);
-    };
-    if (warningLevel(uiLedger) != warningLevel(snap.ledger)) Lstrip.dirty = true;
-    uiLedger = snap.ledger;
-    uiDataVersion = snap.dataVersion;
-    if (sessionSwitched) {
-      Lstrip.dirty = true;
-      historyOffset = 0;
-      expanded = false;
+  bool zh = langMode==0 && snap.hostLang>=0 ? snap.hostLang==1 :
+            langMode==2 || (langMode!=3 && systemZh);
+  bool langChanged = (zh != zhUI);
+  if (langChanged) {
+    zhUI = zh;
+    Lstrip.dirty = Lpanel.dirty = true;
+  }
+  if (snap.dataVersion != uiDataVersion || langChanged) {
+    bool dataUpdated = (snap.dataVersion != uiDataVersion);
+    bool sessionSwitched = dataUpdated && (snap.active != uiActive);
+    if (dataUpdated) {
+      uiActive = snap.active;
+      auto warningLevel = [](const Ledger &l) {
+        if (l.limit <= 0) return 0;
+        return l.context >= .9*l.limit ? 2 : int(l.context >= .8*l.limit);
+      };
+      if (warningLevel(uiLedger) != warningLevel(snap.ledger)) Lstrip.dirty = true;
+      uiLedger = snap.ledger;
+      uiDataVersion = snap.dataVersion;
+      if (sessionSwitched) {
+        Lstrip.dirty = true;
+        historyOffset = 0;
+        expanded = false;
+      }
     }
     auto previous = summary;
     formatSummary();
-    if (previous != summary) {
+    if (previous != summary || langChanged) {
       SetWindowTextW(strip, summary.c_str());
       Lstrip.dirty = true;
     }
@@ -788,7 +814,7 @@ void refresh() {
 
 void save() {
   std::lock_guard lock(stateMutex);
-  pendingPrefs = Prefs{alpha, hidden,themeMode};
+  pendingPrefs = Prefs{alpha, hidden, themeMode, langMode};
   workerDirty = true;
   workerCv.notify_one();
 }
@@ -813,15 +839,15 @@ void renderPanel(ID2D1RenderTarget *rt, float, float) {
   const Turn *t = l.turns.empty() ? nullptr : &l.turns.back();
 
   // 1. header
-  text(rt, L"Token 用量", fTitle.Get(), L, y, 160, 22, p.text);
+  text(rt, T(L"Token 用量", L"Token Usage"), fTitle.Get(), L, y, 160, 22, p.text);
   float rx = R;
-  std::wstring pin = expanded ? L"已固定" : L"预览";
+  std::wstring pin = expanded ? T(L"已固定", L"Pinned") : T(L"预览", L"Preview");
   float pw = measure(pin, fSmall.Get());
   text(rt, pin, fSmall.Get(), rx - pw, y, pw, 22, p.text3);
   rx -= pw + 8;
   if (t) {
     bool live = !t->done;
-    std::wstring chip = live ? L"进行中" : L"已完成";
+    std::wstring chip = live ? T(L"进行中", L"Live") : T(L"已完成", L"Done");
     float cw = measure(chip, fSmall.Get()) + 16 + (live ? 8 : 0);
     D2D1_RECT_F c{rx - cw, y + 2, rx, y + 20};
     fillRound(rt, c, 9, live ? p.accentSoft : p.subtle);
@@ -833,8 +859,13 @@ void renderPanel(ID2D1RenderTarget *rt, float, float) {
 
   if (uiActive.empty() || !l.seen) {
     bool noSession = uiActive.empty();
-    text(rt, noSession ? L"等待识别会话" : L"等待用量快照", fBody.Get(), L, y, R - L, 20, p.text);
-    text(rt, noSession ? L"切换到目标 Codex 对话后自动读取。" : L"当前会话尚无可用的 Token 用量。",
+    text(rt, noSession ? T(L"等待识别会话", L"Waiting for session")
+                       : T(L"等待用量快照", L"Waiting for usage"),
+         fBody.Get(), L, y, R - L, 20, p.text);
+    text(rt, noSession ? T(L"切换到目标 Codex 对话后自动读取。",
+                           L"Switch to a Codex thread to load usage.")
+                       : T(L"当前会话尚无可用的 Token 用量。",
+                           L"No token usage snapshot available yet."),
          fSmall.Get(), L, y + 20, R - L, 18, p.text2);
     return;
   }
@@ -854,26 +885,26 @@ void renderPanel(ID2D1RenderTarget *rt, float, float) {
       if (withBar) bar(rt, x + 9, y + 46, tw - 18, 4, ctxRatio, p.track, levelColor(p, ctxRatio));
       text(rt, sub, fSmall.Get(), x + 9, y + 51, tw - 18, 14, p.text3, Align::Left, true);
     };
-    tile(0, L"会话累计", number(l.cumulative.total), p.text, L"", grouped(l.cumulative.total), false);
+    tile(0, T(L"会话累计", L"Session Total"), number(l.cumulative.total), p.text, L"", grouped(l.cumulative.total), false);
     if (l.limit > 0)
-      tile(1, L"上下文", percent(l.context, l.limit),
+      tile(1, T(L"上下文", L"Context"), percent(l.context, l.limit),
            ctxRatio >= .8 ? levelColor(p, ctxRatio) : p.text, L"",
            number(l.context) + L" / " + number(l.limit), true);
     else
-      tile(1, L"上下文", number(l.context), p.text, L"", L"上限未知", false);
+      tile(1, T(L"上下文", L"Context"), number(l.context), p.text, L"", T(L"上限未知", L"Unknown limit"), false);
     bool sp = t && t->speed > 0;
-    tile(2, L"上段输出", sp ? std::to_wstring(std::llround(t->speed)) : L"—", p.text,
-         L" tok/s", L"已完成的可见消息", false);
+    tile(2, T(L"上段输出", L"Last Output"), sp ? std::to_wstring(std::llround(t->speed)) : L"—", p.text,
+         L" tok/s", T(L"已完成的可见消息", L"Completed message"), false);
     y += 71 + 10;
   }
 
   // 3. table header
   float x0 = L + 6, x4 = R - 6, rest = x4 - (x0 + 40);
   float x1 = x0 + 40, x2 = x1 + rest * .26f, x3 = x2 + rest * .22f;
-  text(rt, L"轮次", fSmall.Get(), x0, y, 40, 18, p.text3);
-  text(rt, L"输入", fSmall.Get(), x1, y, x2 - x1, 18, p.text3, Align::Right);
-  text(rt, L"输出", fSmall.Get(), x2, y, x3 - x2, 18, p.text3, Align::Right);
-  text(rt, L"缓存命中", fSmall.Get(), x3, y, x4 - x3, 18, p.text3, Align::Right);
+  text(rt, T(L"轮次", L"Turn"), fSmall.Get(), x0, y, 40, 18, p.text3);
+  text(rt, T(L"输入", L"Input"), fSmall.Get(), x1, y, x2 - x1, 18, p.text3, Align::Right);
+  text(rt, T(L"输出", L"Output"), fSmall.Get(), x2, y, x3 - x2, 18, p.text3, Align::Right);
+  text(rt, T(L"缓存命中", L"Cache Hit"), fSmall.Get(), x3, y, x4 - x3, 18, p.text3, Align::Right);
   y += 18;
   float trackTop = y;
 
@@ -900,7 +931,7 @@ void renderPanel(ID2D1RenderTarget *rt, float, float) {
       text(rt, number(row.usage.cache), fBody.Get(), x3, y, (x4 - 34 - 6 - 34 - 8) - x3, 22,
            p.text, Align::Right);
     } else {
-      text(rt, L"数据不全", fBody.Get(), x1, y, x4 - x1, 22, p.text3, Align::Right);
+      text(rt, T(L"数据不全", L"Incomplete"), fBody.Get(), x1, y, x4 - x1, 22, p.text3, Align::Right);
     }
     y += 22;
   }
@@ -920,11 +951,14 @@ void renderPanel(ID2D1RenderTarget *rt, float, float) {
   y += 1 + 6;
   int last = end, first = last > 0 ? std::max(1, end - panelRows + 1) : 0;
   std::wstring left = last > 0
-                          ? L"第 " + std::to_wstring(first) + L"–" +
-                                std::to_wstring(last) + L" 轮 / 共 " +
-                                std::to_wstring(n) + L" 轮"
-                          : L"共 0 轮";
-  std::wstring right = L"滚轮翻页 · 右击状态条设置";
+                          ? (zhUI ? L"第 " + std::to_wstring(first) + L"–" +
+                                        std::to_wstring(last) + L" 轮 / 共 " +
+                                        std::to_wstring(n) + L" 轮"
+                                  : L"Turns " + std::to_wstring(first) + L"–" +
+                                        std::to_wstring(last) + L" of " +
+                                        std::to_wstring(n))
+                          : std::wstring(T(L"共 0 轮", L"0 turns"));
+  std::wstring right = T(L"滚轮翻页 · 右击状态条设置", L"Scroll to page · Right-click strip");
   float lw = text(rt, left, fSmall.Get(), L, y, R - L, 14, p.text3);
   if (lw + 16 + measure(right, fSmall.Get()) <= R - L)
     text(rt, right, fSmall.Get(), L, y, R - L, 14, p.text3, Align::Right);
@@ -936,8 +970,11 @@ void drawLayer(HWND w,ID2D1RenderTarget* rt,float width,float height){
 }
 
 void showMenu(HWND w) {
-  HMENU menu = CreatePopupMenu(), op = CreatePopupMenu(), th = CreatePopupMenu();
-  AppendMenuW(menu, MF_STRING, 1, hidden ? L"显示用量" : L"隐藏用量");
+  HMENU menu = CreatePopupMenu(), op = CreatePopupMenu(),
+        th = CreatePopupMenu(), lg = CreatePopupMenu();
+  AppendMenuW(menu, MF_STRING, 1,
+              hidden ? T(L"显示用量", L"Show meter")
+                     : T(L"隐藏用量", L"Hide meter"));
   const wchar_t *opNames[] = {L"100%", L"90%", L"80%", L"70%"};
   int opSel = 0;
   for (int i = 0; i < 4; ++i) {
@@ -945,13 +982,21 @@ void showMenu(HWND w) {
     if (std::abs(alpha - kAlphas[i]) < std::abs(alpha - kAlphas[opSel])) opSel = i;
   }
   CheckMenuRadioItem(op, 10, 13, 10 + opSel, MF_BYCOMMAND);
-  const wchar_t *thNames[] = {L"跟随 Codex", L"跟随系统", L"浅色", L"深色"};
+  const wchar_t *thNames[] = {
+      T(L"跟随 Codex", L"Follow Codex"), T(L"跟随系统", L"Follow System"),
+      T(L"浅色", L"Light"), T(L"深色", L"Dark")};
   for (int i = 0; i < 4; ++i) AppendMenuW(th, MF_STRING, 20 + i, thNames[i]);
   CheckMenuRadioItem(th, 20, 23, 20 + themeMode, MF_BYCOMMAND);
-  AppendMenuW(menu, MF_POPUP, UINT_PTR(op), L"不透明度");
-  AppendMenuW(menu, MF_POPUP, UINT_PTR(th), L"主题");
+  const wchar_t *lgNames[] = {
+      T(L"跟随 Codex", L"Follow Codex"), T(L"跟随系统", L"Follow System"),
+      L"中文", L"English"};
+  for (int i = 0; i < 4; ++i) AppendMenuW(lg, MF_STRING, 30 + i, lgNames[i]);
+  CheckMenuRadioItem(lg, 30, 33, 30 + langMode, MF_BYCOMMAND);
+  AppendMenuW(menu, MF_POPUP, UINT_PTR(op), T(L"不透明度", L"Opacity"));
+  AppendMenuW(menu, MF_POPUP, UINT_PTR(th), T(L"主题", L"Theme"));
+  AppendMenuW(menu, MF_POPUP, UINT_PTR(lg), T(L"语言", L"Language"));
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-  AppendMenuW(menu, MF_STRING, 3, L"退出状态条");
+  AppendMenuW(menu, MF_STRING, 3, T(L"退出状态条", L"Exit meter"));
 
   POINT pt; GetCursorPos(&pt);
   menuOpen = true;
@@ -963,11 +1008,9 @@ void showMenu(HWND w) {
   if (owner && IsWindow(owner)) SetForegroundWindow(owner);
 
   if (choice == 1) { hidden = !hidden; Lstrip.dirty = true; }
-  if (choice >= 10 && choice <= 13) {
-    alpha = kAlphas[choice - 10];
-
-  }
+  if (choice >= 10 && choice <= 13) { alpha = kAlphas[choice - 10]; }
   if (choice >= 20 && choice <= 23) { themeMode = choice - 20; }
+  if (choice >= 30 && choice <= 33) { langMode = choice - 30; }
   if (choice == 3) PostQuitMessage(0);
   if (choice && choice!=3) save();
   refresh();
@@ -980,7 +1023,8 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     bool nextHidden = (lp & 1) != 0;
     if (nextHidden != hidden) Lstrip.dirty = true;
     hidden = nextHidden;
-    themeMode = std::clamp(int(lp >> 1), 0, 3);
+    themeMode = std::clamp(int((lp >> 1) & 3), 0, 3);
+    langMode = std::clamp(int((lp >> 3) & 3), 0, 3);
     refresh();
     return 0;
   }
@@ -997,8 +1041,10 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     refresh();
     return 0;
   case WM_SETTINGCHANGE:
-    systemLight=queryLightTheme();
-    refresh();return 0;
+    systemLight = queryLightTheme();
+    systemZh = querySystemZh();
+    refresh();
+    return 0;
   case WM_MOUSEACTIVATE:
     return MA_NOACTIVATE;
   case WM_MOUSEMOVE:
@@ -1202,6 +1248,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
                   {"composer", found},
                   {"gap", hasGap ? Json::array({gap.left,gap.top,gap.right,gap.bottom}) : Json(nullptr)},
                   {"hostTheme", theme < 0 ? -1 : theme},
+                  {"hostLang", geo.detectedLang},
                   {"session", selected},
                   {"usage", sample.ledger.seen},
                   {"width", geo.bounds.right - geo.bounds.left},
@@ -1224,6 +1271,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     return 0;
   }
   lightTheme = systemLight = queryLightTheme();
+  zhUI = systemZh = querySystemZh();
   WNDCLASSW wc{};
   wc.style = CS_HREDRAW | CS_VREDRAW;
   wc.lpfnWndProc = proc;

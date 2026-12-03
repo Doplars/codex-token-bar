@@ -19,7 +19,7 @@ A lightweight (~2.3 MB), standalone **C++20 / Win32 / Direct2D + DirectWrite** t
   - Last completed assistant message output speed (`tok/s`, strictly excluding tool-call and user-wait intervals)
   - Per-turn history table (`Input`, `Output`, `Cache Hit %` + mini bar)
   - Direct mouse-wheel scrolling while hovering either the status strip or the panel, plus click-to-pin.
-- **Right-click menu**: Toggle compact `···` hidden mode, opacity (`100% / 90% / 80% / 70%`), theme (`Follow Codex / Follow System / Light / Dark`), or exit. Preferences persist in `%LOCALAPPDATA%\CodexComposerMeter.json`.
+- **Right-click menu**: Toggle compact `···` hidden mode, opacity (`100% / 90% / 80% / 70%`), theme (`Follow Codex / Follow System / Light / Dark`), language (`Follow Codex / Follow System / 中文 / English`, automatically detecting Codex's UI language from the Composer toolbar), or exit. Preferences persist in `%LOCALAPPDATA%\CodexComposerMeter.json`.
 - **Auto-hide on non-Codex views**: Automatically hides when switching to non-Codex chats (e.g., standard ChatGPT Chat/Work views without local Codex JSONL logs) and reappears when returning to a Codex session.
 - **Auto-start & zero-idle watch mode (`--watch`)**:
   - Run `CodexComposerMeter.exe` directly to launch Codex together with the meter, or pass `--attach` to attach to an already-open Codex window.

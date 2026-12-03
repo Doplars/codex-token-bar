@@ -62,6 +62,7 @@ struct Geometry {
   HWND window{};
   ULONGLONG scan{}, lostSince{};
   RECT bounds{};
+  int detectedLang = -1; // -1 unknown, 0 English, 1 Chinese
   Geometry() {
     CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
                      IID_PPV_ARGS(&api));
@@ -179,6 +180,7 @@ struct Geometry {
       scan = 0;
       lostSince = 0;
       bounds = {};
+      detectedLang = -1;
     }
     if (!api || !w)
       return false;
@@ -292,6 +294,7 @@ struct Geometry {
       return false;
 
     std::vector<RECT> items;
+    int cjkHits = 0, latinHits = 0;
     int budget = 160; // hard cap on cross-process calls per scan
     std::function<void(IUIAutomationElement *, int)> visit =
         [&](IUIAutomationElement *node, int depth) {
@@ -315,8 +318,26 @@ struct Geometry {
                           type == UIA_MenuItemControlTypeId ||
                           type == UIA_RadioButtonControlTypeId;
               if (leaf) {
-                if (b.right > b.left && b.bottom > b.top)
+                if (b.right > b.left && b.bottom > b.top) {
                   items.push_back(b);
+                  if (type == UIA_ButtonControlTypeId ||
+                      type == UIA_TextControlTypeId) {
+                    BSTR name{};
+                    if (SUCCEEDED(child->get_CurrentName(&name)) && name) {
+                      bool hasCjk = false, hasLatin = false;
+                      UINT len = SysStringLen(name);
+                      for (UINT k = 0; k < len; ++k) {
+                        wchar_t ch = name[k];
+                        if (ch >= 0x4E00 && ch <= 0x9FFF) { hasCjk = true; break; }
+                        if ((ch >= L'A' && ch <= L'Z') || (ch >= L'a' && ch <= L'z'))
+                          hasLatin = true;
+                      }
+                      if (hasCjk) ++cjkHits;
+                      else if (hasLatin && len >= 3) ++latinHits;
+                      SysFreeString(name);
+                    }
+                  }
+                }
               } else if (depth < 6) {
                 visit(child.Get(), depth + 1);
               }
@@ -327,6 +348,8 @@ struct Geometry {
           }
         };
     visit(card.Get(), 0);
+    if (cjkHits > 0) detectedLang = 1;
+    else if (latinHits > 0) detectedLang = 0;
 
     if (budget <= 0) return false;
 

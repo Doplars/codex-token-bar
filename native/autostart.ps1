@@ -21,6 +21,9 @@ if (-not (Test-Path -LiteralPath $exe)) {
     throw "CodexComposerMeter.exe not found at $exe"
 }
 
+Start-Process -FilePath $exe -ArgumentList "--unwatch" -WindowStyle Hidden -Wait
+Start-Sleep -Milliseconds 200
+
 $ws = New-Object -ComObject WScript.Shell
 $sc = $ws.CreateShortcut($lnk)
 $sc.TargetPath = $exe
@@ -29,9 +32,17 @@ $sc.WorkingDirectory = $PSScriptRoot
 $sc.WindowStyle = 7
 $sc.Description = "Codex Composer Meter Watch Sentinel"
 $sc.Save()
+[void][Runtime.InteropServices.Marshal]::ReleaseComObject($sc)
+[void][Runtime.InteropServices.Marshal]::ReleaseComObject($ws)
 
-Start-Process -FilePath $exe -ArgumentList "--unwatch" -WindowStyle Hidden -Wait
-Start-Sleep -Milliseconds 200
-Start-Process -FilePath $exe -ArgumentList "--watch" -WindowStyle Hidden
+for ($i = 0; $i -lt 5; $i++) {
+    try {
+        Start-Process -FilePath $exe -ArgumentList "--watch" -WindowStyle Hidden
+        break
+    } catch {
+        if ($i -eq 4) { throw }
+        Start-Sleep -Milliseconds 400
+    }
+}
 Write-Output "Installed startup shortcut: $lnk"
 Write-Output "Watch sentinel started (0% CPU idle, auto-attaches when Codex opens)."

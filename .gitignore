@@ -1,0 +1,12 @@
+# Build & temp outputs
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.tmp
+*.log
+toolbar.txt
+.vs/
+out/
+build/

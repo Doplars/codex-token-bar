@@ -4,7 +4,9 @@
 
 A lightweight (~2.3 MB), standalone **C++20 / Win32 / Direct2D + DirectWrite** token & context meter for the **official OpenAI Codex Desktop app on Windows (x64)**. It requires no .NET runtime, no Electron injection, and no background tray daemon.
 
-![Codex Composer Meter UI](docs/images/native-composer-meter.png)
+![Docked status strip inside the Codex Composer toolbar](docs/images/composer-strip.png)
+
+![Floating history panel directly above the status strip](docs/images/history-panel.png)
 
 ---
 
@@ -21,13 +23,14 @@ A lightweight (~2.3 MB), standalone **C++20 / Win32 / Direct2D + DirectWrite** t
 - **Auto-hide on non-Codex views**: Automatically hides when switching to non-Codex chats (e.g., standard ChatGPT Chat/Work views without local Codex JSONL logs) and reappears when returning to a Codex session.
 - **Auto-start & zero-idle watch mode (`--watch`)**:
   - Run `CodexComposerMeter.exe` directly to launch Codex together with the meter, or pass `--attach` to attach to an already-open Codex window.
-  - Run [`native/autostart.ps1`](native/autostart.ps1) (or start `CodexComposerMeter.exe --watch` at login) for a pure Win32 `EVENT_SYSTEM_FOREGROUND` sentinel (~1–2 MB RAM, 0% CPU idle, no COM/D2D/UIA loaded) that automatically launches `--attach` whenever you open Codex from any entry point; the meter itself exits automatically when all Codex windows close. Use `.\autostart.ps1 -Uninstall` or `--unwatch` to stop and remove it.
+  - Run [`native/autostart.ps1`](native/autostart.ps1) (or start `CodexComposerMeter.exe --watch` at login) for a pure Win32 `EVENT_SYSTEM_FOREGROUND` sentinel (< 1 MB idle RAM, 0% CPU, no COM/D2D/UIA loaded) that automatically launches `--attach` whenever you open Codex from any entry point; the meter itself exits automatically when all Codex windows close. Use `.\autostart.ps1 -Uninstall` or `--unwatch` to stop and remove it.
 
 ---
 
 ## Quick Start
 
-- Run [`native/CodexComposerMeter.exe`](native/CodexComposerMeter.exe) directly (or pass `--attach` if Codex is already open).
+- **Auto-start with official Codex (recommended)**: Run `.\native\autostart.ps1` once in PowerShell to register the lightweight `--watch` sentinel at login (uninstall anytime with `.\native\autostart.ps1 -Uninstall`).
+- **Manual run**: Launch [`native/CodexComposerMeter.exe`](native/CodexComposerMeter.exe) directly (or pass `--attach` if Codex is already open).
 - See [`native/使用说明.md`](native/使用说明.md) for detailed usage and diagnostic flags (`--probe`, `--inspect`).
 
 ---

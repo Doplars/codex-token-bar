@@ -4,7 +4,9 @@
 
 面向 **Windows x64 官方 OpenAI Codex 桌面端** 的轻量级（约 2.3 MB）独立原生用量条，基于 **C++20 / Win32 / Direct2D + DirectWrite** 编写。不注入宿主进程，不需要 .NET 运行时，也无需后台常驻托盘。
 
-![Codex Composer Meter 界面预览](docs/images/native-composer-meter.png)
+![嵌入 Codex 输入框底部工具栏的状态条](docs/images/composer-strip.png)
+
+![悬停状态条直接弹出的悬浮历史面板](docs/images/history-panel.png)
 
 ---
 
@@ -21,13 +23,14 @@
 - **非 Codex 会话自动隐藏**：切到无本地 Codex JSONL 日志的普通 Chat / Work 对话时自动隐藏状态条，切回 Codex 会话自动恢复。
 - **随 Codex 自动启停（`--watch` 哨兵模式）**：
   - 直接运行 `CodexComposerMeter.exe` 会同时拉起官方 Codex（加 `--attach` 仅附着已打开的窗口），所有 Codex 窗口关闭后用量条自动退出。
-  - 运行 [`native/autostart.ps1`](native/autostart.ps1)（或开机启动 `CodexComposerMeter.exe --watch`）可启用纯 Win32 `EVENT_SYSTEM_FOREGROUND` 事件哨兵（不加载 COM/D2D/UIA，空闲 0% CPU、约 1–2 MB 内存）；此后无论从开始菜单、任务栏还是协议链接打开官方 Codex，都会自动拉起用量条，关闭 Codex 后用量条照常自动退出。执行 `.\autostart.ps1 -Uninstall` 或 `--unwatch` 可一键停用并移除开机启动。
+  - 运行 [`native/autostart.ps1`](native/autostart.ps1)（或开机启动 `CodexComposerMeter.exe --watch`）可启用纯 Win32 `EVENT_SYSTEM_FOREGROUND` 事件哨兵（不加载 COM/D2D/UIA，空闲 0% CPU、内存 < 1 MB）；此后无论从开始菜单、任务栏还是协议链接打开官方 Codex，都会自动拉起用量条，关闭 Codex 后用量条照常自动退出。执行 `.\autostart.ps1 -Uninstall` 或 `--unwatch` 可一键停用并移除开机启动。
 
 ---
 
 ## 快速使用
 
-- 直接运行 [`native/CodexComposerMeter.exe`](native/CodexComposerMeter.exe)（已有 Codex 窗口时可加 `--attach`）。
+- **随官方 Codex 自动启停（推荐）**：在 PowerShell 中运行一次 `.\native\autostart.ps1` 即可注册开机启动并拉起 `--watch` 哨兵（随时可用 `.\native\autostart.ps1 -Uninstall` 移除）。
+- **手动启动**：直接运行 [`native/CodexComposerMeter.exe`](native/CodexComposerMeter.exe)（已有 Codex 窗口时可加 `--attach`）。
 - 详细操作与 `--probe` / `--inspect` 诊断参数见 [`native/使用说明.md`](native/使用说明.md)。
 
 ---

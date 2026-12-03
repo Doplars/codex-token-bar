@@ -4,9 +4,7 @@
 
 A lightweight (~2.3 MB), standalone **C++20 / Win32 / Direct2D + DirectWrite** token & context meter for the **official OpenAI Codex Desktop app on Windows (x64)**. It requires no .NET runtime, no Electron injection, and no background tray daemon.
 
-![Docked status strip inside the Codex Composer toolbar](docs/images/composer-strip.png)
-
-![Floating history panel directly above the status strip](docs/images/history-panel.png)
+![Codex Composer Meter UI Preview](docs/images/preview-en.jpg)
 
 ---
 

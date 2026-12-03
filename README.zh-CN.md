@@ -4,9 +4,7 @@
 
 面向 **Windows x64 官方 OpenAI Codex 桌面端** 的轻量级（约 2.3 MB）独立原生用量条，基于 **C++20 / Win32 / Direct2D + DirectWrite** 编写。不注入宿主进程，不需要 .NET 运行时，也无需后台常驻托盘。
 
-![嵌入 Codex 输入框底部工具栏的状态条](docs/images/composer-strip.png)
-
-![悬停状态条直接弹出的悬浮历史面板](docs/images/history-panel.png)
+![Codex Composer Meter 界面预览](docs/images/preview-zh.jpg)
 
 ---
 
